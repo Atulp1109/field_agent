@@ -10,6 +10,7 @@ void main() {
       outcome: VisitOutcome.followUp,
       note: 'Return tomorrow',
       visitedAt: DateTime(2026, 12, 20, 9, 30),
+      photoPath: '/app/documents/visit_photos/shop.jpg',
       syncStatus: SyncStatus.failed,
     );
 
@@ -19,6 +20,7 @@ void main() {
     expect(restored.shopName, visit.shopName);
     expect(restored.outcome, visit.outcome);
     expect(restored.note, visit.note);
+    expect(restored.photoPath, visit.photoPath);
     expect(restored.visitedAt, visit.visitedAt);
     expect(restored.syncStatus, visit.syncStatus);
   });

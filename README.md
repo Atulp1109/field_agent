@@ -1,42 +1,34 @@
 # Field Notes
 
-Field Notes is an offline-first visit logger for field agents. It keeps a local record of each shop visit and shows whether the visit has been sent to the sync service.
+Field Notes is an offline-first visit logger for field agents. It keeps visits on the phone and shows whether each visit has been accepted by the sync service.
 
 ## Functionality
 
 ### Today's visits
 
-The home screen lists visits made today, including the shop name, visit time, outcome, note, and sync state. The sync summary shows how many visits have synced. The sync button retries visits that are still pending or previously failed.
+The home screen lists today's shops with each visit's time, outcome, note, optional photo, and sync status. A summary shows how many visits are synced. Use the sync button to retry pending or failed visits. Edit and delete buttons at the bottom right of a visit card let the agent update the visit or remove it after confirmation. Editing preserves the visit time, lets the agent replace or remove its photo, and marks the changed visit for sync again. Deleting removes the local record and its saved photo file. The edit and delete buttons at the bottom right of each visit card let the agent update a visit or remove it after confirmation.
 
 ### Log a visit
 
-Tap **Log visit** to enter a shop name, choose an outcome, and add an optional note. A visit is written to secure local storage before the app attempts to sync it. The saved visit remains available after closing and reopening the app.
+Tap **Log visit** to enter the shop name, choose an outcome, and optionally add a note and take a shop-front photo. The photo is copied from the camera's temporary file into the app's documents directory, and its path is stored with the visit. It remains available after the app restarts. The visit data and photo are stored separately: visit fields and photo path in secure storage, image bytes in the app documents directory.
 
 ### Sync and retry
 
-A visit starts as pending. When the API service accepts the upload, its status is stored as synced. If the request fails, the visit stays on the phone with a failed status. Pending and failed visits are retried when the app starts, every 30 seconds while the app is open, and when the sync button is tapped.
+A visit is saved locally before sync is attempted. It begins as pending. The repository changes its status to synced when the API accepts the payload or failed when the request fails. Pending and failed visits are retried on app launch, every 30 seconds while the app is open, and from the sync button.
 
-The current API implementation is a local stub. It waits briefly and randomly returns success or a simulated service-unavailable response. It does not contact a real server, so “synced” currently means the stub accepted the request.
+The API implementation is currently a local stub. It waits briefly and randomly returns success or a simulated service-unavailable response; it does not contact a server. The stub receives the photo path as part of the visit payload, but uploading photo bytes to a real backend is not implemented.
 
 ## Architecture
 
-The project is organized feature-first. Shared infrastructure lives under `lib/core`; visit-specific code lives under `lib/features/visits`.
+The project is feature-first. Shared infrastructure is in `lib/core`; visit-specific code is in `lib/features/visits`.
 
-- `lib/core/network/api_service.dart` defines the API service contract and the fake implementation.
-- `lib/core/di/injection.dart` registers the app dependencies with GetIt. It provides secure storage, the local store, API service, remote data source, repository, use cases, and a new BLoC instance.
-- `lib/features/visits/domain` contains the visit entity, repository contract, and use cases. It does not depend on Flutter storage or API details.
-- `lib/features/visits/data` implements the repository, stores visits in Flutter Secure Storage, and uploads through the visit remote data source.
-- `lib/features/visits/presentation` contains the screens, form cubit, and visits BLoC.
+- `lib/core/network/api_service.dart` defines the API contract, response, exception, and fake implementation.
+- `lib/core/di/injection.dart` registers dependencies with GetIt, including storage, photo capture, API/data sources, repository, use cases, and BLoCs.
+- `lib/features/visits/domain` contains the visit model, repository contracts, and use cases.
+- `lib/features/visits/data` contains the secure visit store, photo capture and file-copy source, remote data source, and repository implementation.
+- `lib/features/visits/presentation` contains the visit list, visit form, and BLoCs.
 
-A new visit follows this path:
-
-1. The form returns its validated values to the visits screen.
-2. The BLoC calls the save use case.
-3. The repository writes the updated visit list to secure local storage.
-4. The BLoC asks the repository to sync the visit through the remote data source and API service.
-5. The repository stores the resulting sync status, and the BLoC reloads visits for the UI.
-
-The same repository is used for reads and sync status updates. BLoC events are processed sequentially to avoid overlapping saves and retry operations.
+When a visit is logged, the form returns its validated fields and optional saved photo path. The visits BLoC calls the save use case; the repository writes the visit to secure storage. It then attempts the remote upload and persists the resulting sync status. The list reloads from the repository so it reflects the latest status. Visit BLoC events are processed sequentially to avoid overlapping saves and retries.
 
 ## Run
 
@@ -45,15 +37,16 @@ From the project root:
     flutter pub get
     flutter run
 
-Run the test suite with:
+## Tests
+
+The visit serialization test checks fields and photo path. The sync retry test makes the first sync fail, triggers a retry, and checks that the visit becomes synced.
 
     flutter test
 
 ## Replacing the fake API
 
-To connect a real backend, provide a production `ApiService` implementation and register it in `configureDependencies()` instead of `FakeApiService`. The backend must accept the visit payload and return a success response for the remote data source to mark a visit as synced. Authentication, server-side persistence, and conflict handling are not configured in this demo.
+To connect a real backend, provide a production `ApiService` implementation and register it in `configureDependencies()` instead of `FakeApiService`. The backend must accept visit data and return a success response. Photo byte upload, authentication, server-side persistence, and conflict handling still need to be implemented for a real service.
 
 ## Screen recording
 
 A demo recording can be added at `docs/field-notes-demo.mp4`.
-# field_agent

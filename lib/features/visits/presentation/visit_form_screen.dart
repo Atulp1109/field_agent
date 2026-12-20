@@ -1,11 +1,17 @@
+import 'dart:io';
+
+import 'package:field_agent/features/visits/domain/use_cases/visit_use_cases.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/di/injection.dart';
 import '../domain/entities/visit.dart';
 import 'visit_form_cubit.dart';
 
 class VisitFormScreen extends StatefulWidget {
-  const VisitFormScreen({super.key});
+  const VisitFormScreen({super.key, this.visit});
+
+  final Visit? visit;
 
   @override
   State<VisitFormScreen> createState() => _VisitFormScreenState();
@@ -13,8 +19,15 @@ class VisitFormScreen extends StatefulWidget {
 
 class _VisitFormScreenState extends State<VisitFormScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _shopController = TextEditingController();
-  final _noteController = TextEditingController();
+  late final TextEditingController _shopController;
+  late final TextEditingController _noteController;
+
+  @override
+  void initState() {
+    super.initState();
+    _shopController = TextEditingController(text: widget.visit?.shopName ?? '');
+    _noteController = TextEditingController(text: widget.visit?.note ?? '');
+  }
 
   @override
   void dispose() {
@@ -25,10 +38,16 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-        create: (_) => VisitFormCubit(),
+        create: (_) => VisitFormCubit(
+          getIt<CaptureShopFrontPhoto>(),
+          initialOutcome: widget.visit?.outcome ?? VisitOutcome.sale,
+          initialPhotoPath: widget.visit?.photoPath,
+        ),
         child: Builder(
           builder: (context) => Scaffold(
-            appBar: AppBar(title: const Text('Log a visit')),
+            appBar: AppBar(
+              title: Text(widget.visit == null ? 'Log a visit' : 'Edit visit'),
+            ),
             body: Form(
               key: _formKey,
               child: ListView(
@@ -89,6 +108,66 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                       hintText: 'What should you remember?',
                     ),
                   ),
+                  const SizedBox(height: 20),
+                  BlocBuilder<VisitFormCubit, VisitFormState>(
+                    builder: (context, state) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (state.photoPath != null) ...[
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.file(
+                              File(state.photoPath!),
+                              width: double.infinity,
+                              height: 190,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                height: 100,
+                                alignment: Alignment.center,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .surfaceContainerHighest,
+                                child: const Text('Photo could not be opened'),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        OutlinedButton.icon(
+                          onPressed: state.isCapturingPhoto
+                              ? null
+                              : () => context
+                                  .read<VisitFormCubit>()
+                                  .capturePhoto(),
+                          icon: state.isCapturingPhoto
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2),
+                                )
+                              : const Icon(Icons.camera_alt_outlined),
+                          label: Text(state.photoPath == null
+                              ? 'Take shop-front photo'
+                              : 'Retake photo'),
+                        ),
+                        if (state.photoPath != null)
+                          TextButton.icon(
+                            onPressed: () => context
+                                .read<VisitFormCubit>()
+                                .removePhoto(),
+                            icon: const Icon(Icons.delete_outline),
+                            label: const Text('Remove photo'),
+                          ),
+                        if (state.photoError != null)
+                          Text(
+                            state.photoError!,
+                            style: TextStyle(
+                                color: Theme.of(context).colorScheme.error),
+                          ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 28),
                   FilledButton.icon(
                     onPressed: () {
@@ -101,11 +180,15 @@ class _VisitFormScreenState extends State<VisitFormScreen> {
                           shopName: _shopController.text,
                           outcome: outcome,
                           note: _noteController.text,
+                          photoPath:
+                              context.read<VisitFormCubit>().state.photoPath,
                         ),
                       );
                     },
                     icon: const Icon(Icons.check),
-                    label: const Text('Save visit'),
+                    label: Text(
+                      widget.visit == null ? 'Save visit' : 'Save changes',
+                    ),
                   ),
                 ],
               ),

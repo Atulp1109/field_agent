@@ -19,11 +19,34 @@ final class VisitAdded extends VisitsEvent {
     required this.shopName,
     required this.outcome,
     required this.note,
+    this.photoPath,
   });
 
   final String shopName;
   final VisitOutcome outcome;
   final String note;
+  final String? photoPath;
+}
+
+final class VisitUpdated extends VisitsEvent {
+  const VisitUpdated({
+    required this.id,
+    required this.shopName,
+    required this.outcome,
+    required this.note,
+    required this.photoPath,
+  });
+
+  final String id;
+  final String shopName;
+  final VisitOutcome outcome;
+  final String note;
+  final String? photoPath;
+}
+
+final class VisitDeleted extends VisitsEvent {
+  const VisitDeleted(this.id);
+  final String id;
 }
 
 final class RetryVisitsSync extends VisitsEvent {
@@ -69,9 +92,16 @@ class VisitsState {
 }
 
 class VisitsBloc extends Bloc<VisitsEvent, VisitsState> {
-  VisitsBloc({required GetVisits getVisits, required SaveVisit saveVisit, required SyncVisit syncVisit})
-      : _getVisits = getVisits,
+  VisitsBloc({
+    required GetVisits getVisits,
+    required SaveVisit saveVisit,
+    required UpdateVisit updateVisit,
+    required DeleteVisit deleteVisit,
+    required SyncVisit syncVisit,
+  })  : _getVisits = getVisits,
         _saveVisit = saveVisit,
+        _updateVisit = updateVisit,
+        _deleteVisit = deleteVisit,
         _syncVisitUseCase = syncVisit,
         super(const VisitsState()) {
     on<VisitsEvent>(_handleEvent, transformer: sequential());
@@ -84,6 +114,8 @@ class VisitsBloc extends Bloc<VisitsEvent, VisitsState> {
 
   final GetVisits _getVisits;
   final SaveVisit _saveVisit;
+  final UpdateVisit _updateVisit;
+  final DeleteVisit _deleteVisit;
   final SyncVisit _syncVisitUseCase;
   late final Timer _retryTimer;
 
@@ -105,11 +137,39 @@ class VisitsBloc extends Bloc<VisitsEvent, VisitsState> {
             outcome: event.outcome,
             note: event.note.trim(),
             visitedAt: DateTime.now(),
+            photoPath: event.photoPath,
           );
           await _saveVisit(visit);
           emit(state.copyWith(visits: [visit, ...state.visits]));
           await _syncVisit(visit, emit);
           emit(state.copyWith(saving: false));
+        case VisitUpdated():
+          emit(state.copyWith(saving: true, clearError: true));
+          final original =
+              state.visits.firstWhere((visit) => visit.id == event.id);
+          final updated = original.copyWith(
+            shopName: event.shopName.trim(),
+            outcome: event.outcome,
+            note: event.note.trim(),
+            photoPath: event.photoPath,
+            clearPhoto: event.photoPath == null,
+            syncStatus: SyncStatus.pending,
+          );
+          await _updateVisit(updated);
+          emit(state.copyWith(
+            visits: state.visits
+                .map((visit) => visit.id == updated.id ? updated : visit)
+                .toList(),
+          ));
+          await _syncVisit(updated, emit);
+          emit(state.copyWith(saving: false));
+        case VisitDeleted():
+          emit(state.copyWith(saving: true, clearError: true));
+          await _deleteVisit(event.id);
+          emit(state.copyWith(
+            visits: state.visits.where((visit) => visit.id != event.id).toList(),
+            saving: false,
+          ));
         case RetryVisitsSync():
           await _syncUnsent(emit);
       }

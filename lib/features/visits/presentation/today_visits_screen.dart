@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -9,17 +11,59 @@ class TodayVisitsScreen extends StatelessWidget {
   const TodayVisitsScreen({super.key});
 
   Future<void> _addVisit(BuildContext context) async {
-    final result =
-        await Navigator.push<({String shopName, VisitOutcome outcome, String note})>(
-      context,
-      MaterialPageRoute(builder: (_) => const VisitFormScreen()),
-    );
+    final result = await _openVisitForm(context);
     if (result != null && context.mounted) {
       context.read<VisitsBloc>().add(VisitAdded(
             shopName: result.shopName,
             outcome: result.outcome,
             note: result.note,
+            photoPath: result.photoPath,
           ));
+    }
+  }
+
+  Future<({String shopName, VisitOutcome outcome, String note, String? photoPath})?>
+      _openVisitForm(BuildContext context, [Visit? visit]) {
+    return Navigator.push<
+        ({String shopName, VisitOutcome outcome, String note, String? photoPath})>(
+      context,
+      MaterialPageRoute(builder: (_) => VisitFormScreen(visit: visit)),
+    );
+  }
+
+  Future<void> _editVisit(BuildContext context, Visit visit) async {
+    final result = await _openVisitForm(context, visit);
+    if (result != null && context.mounted) {
+      context.read<VisitsBloc>().add(VisitUpdated(
+            id: visit.id,
+            shopName: result.shopName,
+            outcome: result.outcome,
+            note: result.note,
+            photoPath: result.photoPath,
+          ));
+    }
+  }
+
+  Future<void> _deleteVisit(BuildContext context, Visit visit) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete visit?'),
+        content: Text('Remove the visit to ${visit.shopName} from this phone?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && context.mounted) {
+      context.read<VisitsBloc>().add(VisitDeleted(visit.id));
     }
   }
 
@@ -104,8 +148,14 @@ class TodayVisitsScreen extends StatelessWidget {
                                 itemCount: visits.length,
                                 separatorBuilder: (_, __) =>
                                     const SizedBox(height: 10),
-                                itemBuilder: (context, index) =>
-                                    _VisitCard(visit: visits[index]),
+                                itemBuilder: (context, index) {
+                                  final visit = visits[index];
+                                  return _VisitCard(
+                                    visit: visit,
+                                    onEdit: () => _editVisit(context, visit),
+                                    onDelete: () => _deleteVisit(context, visit),
+                                  );
+                                },
                               ),
                             ),
                           ],
@@ -156,9 +206,15 @@ class _SyncSummary extends StatelessWidget {
 }
 
 class _VisitCard extends StatelessWidget {
-  const _VisitCard({required this.visit});
+  const _VisitCard({
+    required this.visit,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final Visit visit;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -230,6 +286,19 @@ class _VisitCard extends StatelessWidget {
               const SizedBox(height: 10),
               Text(visit.note, style: Theme.of(context).textTheme.bodyMedium),
             ],
+            if (visit.photoPath != null) ...[
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(
+                  File(visit.photoPath!),
+                  width: double.infinity,
+                  height: 170,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             const Divider(height: 1),
             const SizedBox(height: 10),
@@ -243,6 +312,19 @@ class _VisitCard extends StatelessWidget {
                       color: syncColor,
                       fontSize: 12,
                       fontWeight: FontWeight.w600),
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Edit visit',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Delete visit',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline),
                 ),
               ],
             ),
