@@ -49,4 +49,4 @@ To connect a real backend, provide a production `ApiService` implementation and 
 
 ## Screen recording
 
-A demo recording can be added at `docs/field-notes-demo.mp4`.
+field_agent_app.mp4
