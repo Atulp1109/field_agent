@@ -1,3 +1,9 @@
+
+
+https://github.com/user-attachments/assets/ee3c1f8b-df20-4872-9357-352591f2ca82
+
+
+
 # Field Notes
 
 Field Notes is an offline-first visit logger for field agents. It keeps visits on the phone and shows whether each visit has been accepted by the sync service.
@@ -46,7 +52,3 @@ The visit serialization test checks fields and photo path. The sync retry test m
 ## Replacing the fake API
 
 To connect a real backend, provide a production `ApiService` implementation and register it in `configureDependencies()` instead of `FakeApiService`. The backend must accept visit data and return a success response. Photo byte upload, authentication, server-side persistence, and conflict handling still need to be implemented for a real service.
-
-## Screen recording
-
-field_agent_app.mp4
